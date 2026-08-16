@@ -53,7 +53,7 @@ Optional. Settings live in `~/.config/rpiv-ask-user-question/config.json`; the f
 | --- | --- | --- |
 | `collapseKey` | Key that collapses and expands the dialog. Accepts Pi keybinding ids such as `alt+o`; `"off"` disables the shortcut. | `"ctrl+]"` |
 | `renderMode` | `"overlay"` floats the dialog over the screen; `"inline"` puts it in Pi's bottom editor slot so the transcript above stays scrollable while you answer. | `"overlay"` |
-| `maxHeightPercent` | Share of the terminal height the dialog may use, `20`–`100`. Overflow scrolls inside the dialog; nothing is dropped. | `100` overlay / `60` inline |
+| `maxHeightPercent` | Share of the terminal height the dialog may use, `20`–`100`. Overflow scrolls inside the dialog; nothing is dropped. Questions with previews are exempt. | `100` overlay / `60` inline |
 | `guidance.promptSnippet` | One-line description of the tool in the system prompt — tune how eagerly the model asks. | built-in snippet |
 | `guidance.promptGuidelines` | Usage guidelines given to the model, as a list of strings. | 4 built-in guidelines |
 
@@ -87,7 +87,7 @@ No native dependencies, no compiler, no API keys — the extension makes no mode
 
 **I can't scroll the transcript while a question is open.** In the default `"overlay"` mode Pi routes input to the focused overlay, so chat scrolling is frozen until you collapse the dialog with `Ctrl+]`. To keep the transcript scrollable the whole time, set `"renderMode": "inline"` — the dialog then lives in Pi's bottom editor slot instead of floating over the screen.
 
-**The inline dialog still covers most of the screen.** It is bottom-anchored chrome in both modes — Pi has no surface that scrolls away with the transcript — so the lever is its height. Inline mode already caps itself at 60% of the terminal; lower `maxHeightPercent` (minimum `20`) to free more rows. Long option lists then scroll inside the dialog instead of stretching it.
+**The inline dialog still covers most of the screen.** It is bottom-anchored chrome in both modes — Pi has no surface that scrolls away with the transcript — so the lever is its height. Inline mode already caps itself at 60% of the terminal; lower `maxHeightPercent` (minimum `20`) to free more rows. Long option lists then scroll inside the dialog instead of stretching it. Questions carrying previews ignore the cap on purpose: windowing them would cut the preview box's border.
 
 ## Related
 

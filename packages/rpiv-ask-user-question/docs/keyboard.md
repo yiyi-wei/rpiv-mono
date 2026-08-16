@@ -108,7 +108,9 @@ content above, `↓` for content below, `↕` for both.
 `maxHeightPercent` controls — the full terminal height in `renderMode: "overlay"`, 60% of
 it in `"inline"`, so an inline dialog leaves transcript rows visible instead of stretching
 to the top of the screen. Lowering the budget moves content into this scroll region; it
-never drops any. See [configuration.md](./configuration.md) → `maxHeightPercent`.
+never drops any. Questions carrying previews are exempt from the budget, because windowing
+the composed option+preview rows would cut the preview box's border. See
+[configuration.md](./configuration.md) → `maxHeightPercent`.
 
 The footer hint line adapts to context — it drops the notes hint and appends the
 `Shift+Enter` newline hint whenever a text editor has the keyboard, with `Ctrl+U` still at

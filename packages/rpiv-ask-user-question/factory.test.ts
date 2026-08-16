@@ -1107,6 +1107,23 @@ describe("ask_user_question — dialog height budget", () => {
 		],
 	};
 
+	// Same shape, but every option carries a preview. Capping windows the composed
+	// option+preview rows and would cut the preview box's border, so preview-bearing
+	// questions are exempt from the budget.
+	const tallPreviewParams = {
+		questions: [
+			{
+				question: "Pick one",
+				header: "Choice",
+				options: Array.from({ length: 12 }, (_, i) => ({
+					label: `Option ${i + 1}`,
+					description: `A description long enough to occupy its own row for option ${i + 1}.`,
+					preview: `Preview body for option ${i + 1}\nsecond line\nthird line`,
+				})),
+			},
+		],
+	};
+
 	async function renderHeight(params: unknown): Promise<number> {
 		let height = 0;
 		const { custom } = driveCustom((c, done) => {
@@ -1147,5 +1164,19 @@ describe("ask_user_question — dialog height budget", () => {
 		const inlineHeight = await renderHeight(threeOptionParams);
 		if (existsSync(configPath)) rmSync(configPath);
 		expect(inlineHeight).toBe(await renderHeight(threeOptionParams));
+	});
+
+	it("exempts preview-bearing questions from the budget", async () => {
+		// Windowing the composed option+preview rows would cut the preview box's border,
+		// so the cap yields to the rendering defect it would otherwise cause.
+		writeConfig({ renderMode: "inline" });
+		expect(await renderHeight(tallPreviewParams)).toBe(24);
+	});
+
+	it("exempts preview-bearing questions even from an explicit maxHeightPercent", async () => {
+		writeConfig({ renderMode: "inline", maxHeightPercent: 40 });
+		expect(await renderHeight(tallPreviewParams)).toBe(24);
+		// Same config, no previews — the budget applies as usual.
+		expect(await renderHeight(tallParams)).toBe(10);
 	});
 });

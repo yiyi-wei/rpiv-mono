@@ -61,7 +61,7 @@ type are likewise dropped back to their default without a warning.
 | --- | --- | --- |
 | `collapseKey` | Key that collapses and expands the dialog overlay. | `"ctrl+]"` |
 | `renderMode` | Whether the dialog is a floating overlay or lives in Pi's bottom editor slot. | `"overlay"` |
-| `maxHeightPercent` | Share of the terminal height the dialog may occupy, `20`–`100`. | `100` overlay / `60` inline |
+| `maxHeightPercent` | Share of the terminal height the dialog may occupy, `20`–`100`. Preview-bearing questions are exempt. | `100` overlay / `60` inline |
 | `guidance.promptSnippet` | One-line snippet describing the tool in the system prompt. | built-in snippet |
 | `guidance.promptGuidelines` | List of usage guidelines given to the model. | 4 built-in guidelines |
 
@@ -124,6 +124,17 @@ The budget is a viewport, not a truncation. Once the dialog does not fit, the ex
 three-region layout engages: the heading, tab bar, and footer hints stay pinned, the
 body scrolls to follow the focused option, and `↑` / `↓` / `↕` show which direction is
 clipped. No option, description, preview, or note is dropped.
+
+**Questions carrying previews are exempt** and always get the full terminal height, even
+when `maxHeightPercent` is set explicitly. The dialog windows already-composed rows — the
+option column and the bordered preview column are joined line by line before the window
+is taken — so a window landing inside the preview box cuts its top or bottom border off
+and the preview renders as floating content. A shorter dialog is a preference; a mangled
+preview is a rendering defect, so the preference yields. The exemption is keyed on the
+question's own data, not on transient view state, so the height does not jump while a
+custom answer is being typed (which hides the preview column). In a multi-question dialog
+this means height can change as you switch tabs: a tab with previews renders at full
+height, one without is capped.
 
 Two floors keep small terminals usable: the dialog never shrinks below 10 rows (below
 that the body region has no space left and only chrome would render), and the budget

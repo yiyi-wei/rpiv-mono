@@ -123,11 +123,32 @@ class QuestionnaireBuilder {
 	private readonly notesInput: Editor;
 	private readonly inlineInput: Editor;
 	private readonly getTerminalWidth = () => this.tui.terminal.columns;
-	// Height budget, not raw terminal height: `dialogRowBudget` applies the
-	// configured share and the MIN_DIALOG_ROWS floor. `dialog-builder` treats the
-	// value as "rows I may use", so capping here is enough to keep transcript rows
-	// free — overflow moves into the dialog's own scroll region, nothing is dropped.
-	private readonly getTerminalRows = () => dialogRowBudget(this.tui.terminal.rows, this.maxHeightPercent);
+	// Height budget, not raw terminal height: `dialogRowBudget` applies the configured
+	// share and the MIN_DIALOG_ROWS floor. `dialog-builder` treats the value as "rows I
+	// may use", so capping here is enough to keep transcript rows free — overflow moves
+	// into the dialog's own scroll region and nothing is dropped.
+	//
+	// Questions carrying previews are exempt. `dialog-builder` windows the ALREADY
+	// COMPOSED rows (`preview-pane` joins the option column and the bordered preview
+	// column line by line), so a window that lands inside the box cuts its top or bottom
+	// border off and the preview renders as floating content. Capping is a screen-space
+	// preference; a mangled preview is a rendering defect, so the preference yields.
+	// Keyed on the question's data rather than transient view state, so the height does
+	// not jump when a custom answer is being typed (which hides the preview column).
+	private readonly getTerminalRows = () =>
+		this.currentTabHasPreview()
+			? this.tui.terminal.rows
+			: dialogRowBudget(this.tui.terminal.rows, this.maxHeightPercent);
+
+	/**
+	 * Whether the tab in view carries any preview. False on the Submit tab, which has no
+	 * question and therefore no preview to protect.
+	 */
+	private readonly currentTabHasPreview = (): boolean => {
+		const question = this.questions[this.getCurrentTab()];
+		if (!question) return false;
+		return question.options.some((option) => option.preview !== undefined && option.preview !== "");
+	};
 
 	constructor(config: QuestionnaireBuildConfig) {
 		this.tui = config.tui;
