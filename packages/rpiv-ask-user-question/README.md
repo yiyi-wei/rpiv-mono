@@ -53,11 +53,12 @@ Optional. Settings live in `~/.config/rpiv-ask-user-question/config.json`; the f
 | --- | --- | --- |
 | `collapseKey` | Key that collapses and expands the dialog. Accepts Pi keybinding ids such as `alt+o`; `"off"` disables the shortcut. | `"ctrl+]"` |
 | `renderMode` | `"overlay"` floats the dialog over the screen; `"inline"` puts it in Pi's bottom editor slot so the transcript above stays scrollable while you answer. | `"overlay"` |
+| `maxHeightPercent` | Share of the terminal height the dialog may use, `20`–`100`. Overflow scrolls inside the dialog; nothing is dropped. | `100` overlay / `60` inline |
 | `guidance.promptSnippet` | One-line description of the tool in the system prompt — tune how eagerly the model asks. | built-in snippet |
 | `guidance.promptGuidelines` | Usage guidelines given to the model, as a list of strings. | 4 built-in guidelines |
 
 ```json
-{ "collapseKey": "alt+o", "renderMode": "inline" }
+{ "renderMode": "inline", "maxHeightPercent": 60 }
 ```
 
 Malformed JSON falls back to the defaults with a warning; an individual unusable value is silently dropped back to its default. Never an error.
@@ -66,7 +67,7 @@ Malformed JSON falls back to the defaults with a warning; an individual unusable
 
 - [Tool schema](https://github.com/juicesharp/rpiv-mono/blob/main/packages/rpiv-ask-user-question/docs/tool-schema.md) — parameters, limits, reserved labels, validation errors, the result envelope, and the `rpiv:ask-user:prompt` event.
 - [Keyboard and layout](https://github.com/juicesharp/rpiv-mono/blob/main/packages/rpiv-ask-user-question/docs/keyboard.md) — every key, the rows the dialog appends, notes, collapse mode, and how previews and overflow adapt to terminal size.
-- [Configuration](https://github.com/juicesharp/rpiv-mono/blob/main/packages/rpiv-ask-user-question/docs/configuration.md) — file lookup and `XDG_CONFIG_HOME`, the `collapseKey` grammar, the `renderMode` surfaces and their trade-offs, the `guidance.*` prompt overrides, and how invalid values are handled.
+- [Configuration](https://github.com/juicesharp/rpiv-mono/blob/main/packages/rpiv-ask-user-question/docs/configuration.md) — file lookup and `XDG_CONFIG_HOME`, the `collapseKey` grammar, the `renderMode` surfaces and their trade-offs, the `maxHeightPercent` budget, the `guidance.*` prompt overrides, and how invalid values are handled.
 - [Hosts and runtime behavior](https://github.com/juicesharp/rpiv-mono/blob/main/packages/rpiv-ask-user-question/docs/hosts.md) — terminal vs RPC vs non-interactive, what degrades in each, and the load-failure envelopes.
 - [Localization](https://github.com/juicesharp/rpiv-mono/blob/main/packages/rpiv-ask-user-question/docs/localization.md) — the nine shipped languages, how the locale is chosen, and how to add one.
 
@@ -85,6 +86,8 @@ No native dependencies, no compiler, no API keys — the extension makes no mode
 **`Ctrl+]` does nothing.** On keyboard layouts where `]` sits on the shifted layer (Latin American among them) the default is unreachable. Set `collapseKey` to something you can type, for example `"alt+o"`.
 
 **I can't scroll the transcript while a question is open.** In the default `"overlay"` mode Pi routes input to the focused overlay, so chat scrolling is frozen until you collapse the dialog with `Ctrl+]`. To keep the transcript scrollable the whole time, set `"renderMode": "inline"` — the dialog then lives in Pi's bottom editor slot instead of floating over the screen.
+
+**The inline dialog still covers most of the screen.** It is bottom-anchored chrome in both modes — Pi has no surface that scrolls away with the transcript — so the lever is its height. Inline mode already caps itself at 60% of the terminal; lower `maxHeightPercent` (minimum `20`) to free more rows. Long option lists then scroll inside the dialog instead of stretching it.
 
 ## Related
 

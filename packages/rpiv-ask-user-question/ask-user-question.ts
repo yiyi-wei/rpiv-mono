@@ -4,6 +4,7 @@ import {
 	loadConfig,
 	type RenderMode,
 	resolveCollapseKey,
+	resolveMaxHeightPercent,
 	resolveRenderMode,
 	validateGuidanceFields,
 } from "./config.js";
@@ -227,6 +228,11 @@ Preview content is rendered as markdown in a monospace box. Multi-line text with
 			// `ui.input()` use) so the transcript stays in the content area and scrollable.
 			const renderMode: RenderMode = resolveRenderMode(config);
 			const isOverlayMode = renderMode === "overlay";
+			// Height budget defaults per mode: overlay keeps the full terminal (it covers the
+			// transcript anyway), inline leaves rows free so the transcript it keeps scrollable
+			// is also visible. Overflow moves into the dialog's own scroll region — the sticky
+			// heading, tab bar, and footer hints stay on screen and no content is dropped.
+			const maxHeightPercent = resolveMaxHeightPercent(config, renderMode);
 
 			// Capture the overlay handle so the session can call `setHidden()` when the
 			// user toggles collapse, and register a raw terminal input listener for the
@@ -301,6 +307,7 @@ Preview content is rendered as markdown in a monospace box. Multi-line text with
 								}
 							},
 							collapseKey,
+							maxHeightPercent,
 						});
 						sessionRef.current = session;
 						return session.component;

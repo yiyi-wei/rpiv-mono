@@ -1,3 +1,5 @@
+import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { CURSOR_MARKER, getKeybindings } from "@earendil-works/pi-tui";
 import { createMockPi } from "@juicesharp/rpiv-test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -1073,5 +1075,77 @@ describe("ask_user_question — multi-select notes end-to-end", () => {
 		expect(r?.details.answers[0]).toMatchObject({ kind: "multi" });
 		expect(r?.details.answers[0].selected).toContain("FE");
 		expect(r?.details.answers[0].notes).toBe("hi");
+	});
+});
+
+describe("ask_user_question — dialog height budget", () => {
+	const home = process.env.HOME ?? "";
+	const configDir = join(home, ".config", "rpiv-ask-user-question");
+	const configPath = join(configDir, "config.json");
+
+	const writeConfig = (config: Record<string, unknown>): void => {
+		mkdirSync(configDir, { recursive: true });
+		writeFileSync(configPath, JSON.stringify(config));
+	};
+
+	afterEach(() => {
+		if (existsSync(configPath)) rmSync(configPath);
+	});
+
+	// Enough options with long descriptions that the natural dialog exceeds the
+	// 24-row terminal the harness reports, so the budget is what decides the height.
+	const tallParams = {
+		questions: [
+			{
+				question: "Pick one",
+				header: "Choice",
+				options: Array.from({ length: 12 }, (_, i) => ({
+					label: `Option ${i + 1}`,
+					description: `A description long enough to occupy its own row for option ${i + 1}.`,
+				})),
+			},
+		],
+	};
+
+	async function renderHeight(params: unknown): Promise<number> {
+		let height = 0;
+		const { custom } = driveCustom((c, done) => {
+			height = c.render(120).length;
+			done({ answers: [], cancelled: true });
+		});
+		const tool = register();
+		const ctx = { hasUI: true, ui: { custom } } as never;
+		await tool.execute?.("tc", params as never, undefined as never, undefined as never, ctx);
+		return height;
+	}
+
+	it("fills the 24-row terminal in the default overlay mode", async () => {
+		// dialogRowBudget(24, 100) === 24 — unchanged pre-setting behaviour.
+		expect(await renderHeight(tallParams)).toBe(24);
+	});
+
+	it("leaves transcript rows free in inline mode", async () => {
+		writeConfig({ renderMode: "inline" });
+		// dialogRowBudget(24, 60) === 14, so 10 of the 24 rows stay available for chat.
+		expect(await renderHeight(tallParams)).toBe(14);
+	});
+
+	it("honours an explicit maxHeightPercent", async () => {
+		writeConfig({ renderMode: "inline", maxHeightPercent: 50 });
+		expect(await renderHeight(tallParams)).toBe(12);
+	});
+
+	it("an out-of-range maxHeightPercent falls back to the mode default", async () => {
+		writeConfig({ renderMode: "inline", maxHeightPercent: 5 });
+		expect(await renderHeight(tallParams)).toBe(14);
+	});
+
+	it("a short dialog is unaffected by the budget", async () => {
+		writeConfig({ renderMode: "inline" });
+		// Three options fit well inside 14 rows, so the budget never engages and the
+		// height matches what the same question renders in overlay mode.
+		const inlineHeight = await renderHeight(threeOptionParams);
+		if (existsSync(configPath)) rmSync(configPath);
+		expect(inlineHeight).toBe(await renderHeight(threeOptionParams));
 	});
 });

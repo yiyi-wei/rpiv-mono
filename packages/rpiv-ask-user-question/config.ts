@@ -25,6 +25,31 @@ export const DEFAULT_RENDER_MODE: RenderMode = "overlay";
 
 const RENDER_MODES: ReadonlySet<string> = new Set<RenderMode>(["overlay", "inline"]);
 
+/**
+ * Rows the dialog is always allowed, whatever `maxHeightPercent` computes. Below
+ * this the three-region partition in `view/dialog-builder.ts` runs out of middle
+ * space and renders chrome with no options — a percentage must never be able to
+ * produce that. Capped by the terminal height at the call site, so a terminal
+ * shorter than this still gets every row it has.
+ */
+export const MIN_DIALOG_ROWS = 10;
+
+/**
+ * Share of the terminal height the dialog may occupy, per render mode.
+ *
+ * Overlay mode keeps the full height: it composites over the transcript anyway,
+ * so leaving rows free buys nothing. Inline mode defaults lower because it exists
+ * to keep the transcript readable — a dialog allowed to fill the editor slot to
+ * the top of the screen leaves nothing to read and defeats the mode.
+ */
+export const DEFAULT_MAX_HEIGHT_PERCENT: Readonly<Record<RenderMode, number>> = {
+	overlay: 100,
+	inline: 60,
+};
+
+const MIN_MAX_HEIGHT_PERCENT = 20;
+const MAX_MAX_HEIGHT_PERCENT = 100;
+
 export interface AskUserQuestionConfig {
 	guidance?: GuidanceFields;
 	/**
@@ -42,6 +67,14 @@ export interface AskUserQuestionConfig {
 	 * to the default. See {@link RenderMode}.
 	 */
 	renderMode?: RenderMode;
+	/**
+	 * Share of the terminal height the dialog may occupy, as an integer percentage
+	 * between 20 and 100. Omitted, non-numeric, or out-of-range values fall back to
+	 * the per-mode default in {@link DEFAULT_MAX_HEIGHT_PERCENT}. The dialog never
+	 * shrinks below {@link MIN_DIALOG_ROWS}, and content that no longer fits moves
+	 * into the dialog's own scroll region rather than being dropped.
+	 */
+	maxHeightPercent?: number;
 }
 
 // Named keys accepted by pi-tui's `matchesKey` (keys.js switch on the parsed base key).
@@ -105,6 +138,36 @@ export function resolveRenderMode(config: Pick<AskUserQuestionConfig, "renderMod
 	const raw = renderMode.trim().toLowerCase();
 	if (raw === "") return DEFAULT_RENDER_MODE;
 	return RENDER_MODES.has(raw) ? (raw as RenderMode) : DEFAULT_RENDER_MODE;
+}
+
+/**
+ * Resolve the height budget percentage for a mode. Non-numeric, non-finite, or
+ * out-of-range values fall back to that mode's default — same silent-fallback
+ * contract as the other settings here. Fractional input is rounded so the caller
+ * always works in whole percent.
+ */
+export function resolveMaxHeightPercent(
+	config: Pick<AskUserQuestionConfig, "maxHeightPercent">,
+	renderMode: RenderMode,
+): number {
+	const fallback = DEFAULT_MAX_HEIGHT_PERCENT[renderMode];
+	const raw = config.maxHeightPercent;
+	if (typeof raw !== "number" || !Number.isFinite(raw)) return fallback;
+	const percent = Math.round(raw);
+	if (percent < MIN_MAX_HEIGHT_PERCENT || percent > MAX_MAX_HEIGHT_PERCENT) return fallback;
+	return percent;
+}
+
+/**
+ * Rows the dialog may render into: `percent` of the terminal height, floored at
+ * {@link MIN_DIALOG_ROWS} and never above the terminal itself. A non-positive or
+ * unreported terminal height yields 0, which the dialog builder already handles
+ * as its chrome-only path.
+ */
+export function dialogRowBudget(terminalRows: number, maxHeightPercent: number): number {
+	if (!Number.isFinite(terminalRows) || terminalRows <= 0) return 0;
+	const budget = Math.floor((terminalRows * maxHeightPercent) / 100);
+	return Math.min(terminalRows, Math.max(MIN_DIALOG_ROWS, budget));
 }
 
 export function loadConfig(): AskUserQuestionConfig {

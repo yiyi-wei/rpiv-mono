@@ -21,6 +21,11 @@ export interface QuestionnaireSessionConfig {
 	editInput: (value: string) => Promise<string | undefined>;
 	/** Key spec for the collapse/expand shortcut, e.g. `"ctrl+]"` or `"alt+o"`. */
 	collapseKey: string;
+	/**
+	 * Share of the terminal height the dialog may occupy, as a whole percentage.
+	 * Omitted means the full height. Forwarded to `buildQuestionnaire`.
+	 */
+	maxHeightPercent?: number;
 }
 
 export interface QuestionnaireSessionComponent {
@@ -95,6 +100,7 @@ export class QuestionnaireSession {
 			isMulti: this.isMulti,
 			initialState: this.state,
 			getCurrentTab: () => this.state.currentTab,
+			maxHeightPercent: config.maxHeightPercent,
 		});
 
 		this.notesInput = built.notesInput;

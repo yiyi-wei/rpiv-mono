@@ -102,6 +102,12 @@ When the dialog is taller than the terminal, the body scrolls between a sticky h
 a sticky footer, and an overflow indicator shows which direction is clipped: `↑` for
 content above, `↓` for content below, `↕` for both.
 
+"Taller than the terminal" means taller than the dialog's row budget, which
+`maxHeightPercent` controls — the full terminal height in `renderMode: "overlay"`, 60% of
+it in `"inline"`, so an inline dialog leaves transcript rows visible instead of stretching
+to the top of the screen. Lowering the budget moves content into this scroll region; it
+never drops any. See [configuration.md](./configuration.md) → `maxHeightPercent`.
+
 The footer hint line adapts to context — it drops the notes hint and appends the
 `Shift+Enter` newline hint whenever a text editor has the keyboard, with `Ctrl+U` still at
 the far right for custom answers. It adds the tab hint only in multi-question dialogs.

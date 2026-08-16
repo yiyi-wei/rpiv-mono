@@ -1,5 +1,6 @@
 import { getMarkdownTheme, type Theme } from "@earendil-works/pi-coding-agent";
 import { Editor, type EditorTheme, type TUI } from "@earendil-works/pi-tui";
+import { dialogRowBudget } from "../config.js";
 import type { QuestionData } from "../tool/types.js";
 import {
 	type BoundGlobalBinding,
@@ -40,6 +41,12 @@ export interface QuestionnaireBuildConfig {
 	isMulti: boolean;
 	initialState: QuestionnaireState;
 	getCurrentTab: () => number;
+	/**
+	 * Share of the terminal height the dialog may occupy, as a whole percentage.
+	 * Omitted means the full height, i.e. the pre-`maxHeightPercent` behaviour.
+	 * Applied through `dialogRowBudget`, which enforces the `MIN_DIALOG_ROWS` floor.
+	 */
+	maxHeightPercent?: number;
 }
 
 export interface QuestionnaireBuilt {
@@ -109,13 +116,18 @@ class QuestionnaireBuilder {
 	private readonly isMulti: boolean;
 	private readonly initialState: QuestionnaireState;
 	private readonly getCurrentTab: () => number;
+	private readonly maxHeightPercent: number;
 
 	private readonly selectTheme: WrappingSelectTheme;
 	private readonly markdownTheme = getMarkdownTheme();
 	private readonly notesInput: Editor;
 	private readonly inlineInput: Editor;
 	private readonly getTerminalWidth = () => this.tui.terminal.columns;
-	private readonly getTerminalRows = () => this.tui.terminal.rows;
+	// Height budget, not raw terminal height: `dialogRowBudget` applies the
+	// configured share and the MIN_DIALOG_ROWS floor. `dialog-builder` treats the
+	// value as "rows I may use", so capping here is enough to keep transcript rows
+	// free — overflow moves into the dialog's own scroll region, nothing is dropped.
+	private readonly getTerminalRows = () => dialogRowBudget(this.tui.terminal.rows, this.maxHeightPercent);
 
 	constructor(config: QuestionnaireBuildConfig) {
 		this.tui = config.tui;
@@ -125,6 +137,7 @@ class QuestionnaireBuilder {
 		this.isMulti = config.isMulti;
 		this.initialState = config.initialState;
 		this.getCurrentTab = config.getCurrentTab;
+		this.maxHeightPercent = config.maxHeightPercent ?? 100;
 
 		this.selectTheme = this.makeSelectTheme();
 		const textEditorTheme = editorTheme(this.theme);

@@ -19,6 +19,7 @@ A complete example:
 {
   "collapseKey": "alt+o",
   "renderMode": "inline",
+  "maxHeightPercent": 70,
   "guidance": {
     "promptSnippet": "Ask me before guessing on anything ambiguous",
     "promptGuidelines": [
@@ -60,6 +61,7 @@ type are likewise dropped back to their default without a warning.
 | --- | --- | --- |
 | `collapseKey` | Key that collapses and expands the dialog overlay. | `"ctrl+]"` |
 | `renderMode` | Whether the dialog is a floating overlay or lives in Pi's bottom editor slot. | `"overlay"` |
+| `maxHeightPercent` | Share of the terminal height the dialog may occupy, `20`–`100`. | `100` overlay / `60` inline |
 | `guidance.promptSnippet` | One-line snippet describing the tool in the system prompt. | built-in snippet |
 | `guidance.promptGuidelines` | List of usage guidelines given to the model. | 4 built-in guidelines |
 
@@ -106,6 +108,29 @@ RPC and non-interactive hosts are unaffected: they never reach `ctx.ui.custom()`
 (see [hosts.md](./hosts.md)).
 
 Read once per tool call, so an edit applies to the next question without a restart.
+
+### `maxHeightPercent`
+
+The share of the terminal height the dialog may render into, as an integer percentage
+from `20` to `100`. Fractional input is rounded; anything non-numeric or out of range
+falls back to the default for the active `renderMode`.
+
+| `renderMode` | Default | Why |
+| --- | --- | --- |
+| `"overlay"` | `100` | The overlay covers the transcript regardless, so leaving rows free buys nothing. Unchanged behaviour. |
+| `"inline"` | `60` | Inline mode exists to keep the transcript readable. A dialog allowed to fill the editor slot to the top of the screen leaves nothing to read, which defeats the mode. |
+
+The budget is a viewport, not a truncation. Once the dialog does not fit, the existing
+three-region layout engages: the heading, tab bar, and footer hints stay pinned, the
+body scrolls to follow the focused option, and `↑` / `↓` / `↕` show which direction is
+clipped. No option, description, preview, or note is dropped.
+
+Two floors keep small terminals usable: the dialog never shrinks below 10 rows (below
+that the body region has no space left and only chrome would render), and the budget
+never exceeds the terminal itself — so on a terminal shorter than 10 rows the dialog
+simply gets every row there is.
+
+Read once per tool call, like `renderMode`.
 
 ### `guidance.promptSnippet` and `guidance.promptGuidelines`
 

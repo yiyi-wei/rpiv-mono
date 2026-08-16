@@ -5,9 +5,13 @@ import {
 	type AskUserQuestionConfig,
 	COLLAPSE_KEY_OFF,
 	DEFAULT_COLLAPSE_KEY,
+	DEFAULT_MAX_HEIGHT_PERCENT,
 	DEFAULT_RENDER_MODE,
+	dialogRowBudget,
 	loadConfig,
+	MIN_DIALOG_ROWS,
 	resolveCollapseKey,
+	resolveMaxHeightPercent,
 	resolveRenderMode,
 } from "./config.js";
 
@@ -86,6 +90,69 @@ describe("resolveRenderMode", () => {
 	});
 });
 
+describe("resolveMaxHeightPercent", () => {
+	it("defaults per mode when unset", () => {
+		expect(resolveMaxHeightPercent({}, "overlay")).toBe(100);
+		expect(resolveMaxHeightPercent({}, "inline")).toBe(60);
+		expect(resolveMaxHeightPercent({}, "inline")).toBe(DEFAULT_MAX_HEIGHT_PERCENT.inline);
+	});
+
+	it("accepts whole percentages inside the range", () => {
+		expect(resolveMaxHeightPercent({ maxHeightPercent: 20 }, "inline")).toBe(20);
+		expect(resolveMaxHeightPercent({ maxHeightPercent: 75 }, "inline")).toBe(75);
+		expect(resolveMaxHeightPercent({ maxHeightPercent: 100 }, "inline")).toBe(100);
+		// An explicit value overrides the mode default in both directions.
+		expect(resolveMaxHeightPercent({ maxHeightPercent: 50 }, "overlay")).toBe(50);
+	});
+
+	it("rounds fractional input", () => {
+		expect(resolveMaxHeightPercent({ maxHeightPercent: 66.4 }, "inline")).toBe(66);
+		expect(resolveMaxHeightPercent({ maxHeightPercent: 66.5 }, "inline")).toBe(67);
+	});
+
+	it("falls back to the mode default for out-of-range and non-numeric values", () => {
+		expect(resolveMaxHeightPercent({ maxHeightPercent: 19 }, "inline")).toBe(60);
+		expect(resolveMaxHeightPercent({ maxHeightPercent: 101 }, "inline")).toBe(60);
+		expect(resolveMaxHeightPercent({ maxHeightPercent: 0 }, "inline")).toBe(60);
+		expect(resolveMaxHeightPercent({ maxHeightPercent: -50 }, "inline")).toBe(60);
+		expect(resolveMaxHeightPercent({ maxHeightPercent: Number.NaN }, "inline")).toBe(60);
+		expect(resolveMaxHeightPercent({ maxHeightPercent: Number.POSITIVE_INFINITY }, "inline")).toBe(60);
+		expect(resolveMaxHeightPercent({ maxHeightPercent: "60" as never }, "inline")).toBe(60);
+		expect(resolveMaxHeightPercent({ maxHeightPercent: null as never }, "overlay")).toBe(100);
+	});
+});
+
+describe("dialogRowBudget", () => {
+	it("takes the configured share of the terminal height", () => {
+		expect(dialogRowBudget(40, 60)).toBe(24);
+		expect(dialogRowBudget(24, 60)).toBe(14);
+		expect(dialogRowBudget(50, 50)).toBe(25);
+	});
+
+	it("100 percent is the full terminal (pre-setting behaviour)", () => {
+		expect(dialogRowBudget(40, 100)).toBe(40);
+		expect(dialogRowBudget(24, 100)).toBe(24);
+	});
+
+	it("never drops below the row floor", () => {
+		// 60% of 12 is 7 rows, which would starve the dialog's middle region.
+		expect(dialogRowBudget(12, 60)).toBe(MIN_DIALOG_ROWS);
+		expect(dialogRowBudget(30, 20)).toBe(MIN_DIALOG_ROWS);
+	});
+
+	it("never exceeds the terminal, even below the floor", () => {
+		expect(dialogRowBudget(8, 60)).toBe(8);
+		expect(dialogRowBudget(3, 100)).toBe(3);
+	});
+
+	it("yields 0 for an unreported or nonsensical terminal height", () => {
+		// The dialog builder already treats 0 as its chrome-only path.
+		expect(dialogRowBudget(0, 60)).toBe(0);
+		expect(dialogRowBudget(-5, 60)).toBe(0);
+		expect(dialogRowBudget(Number.NaN, 60)).toBe(0);
+	});
+});
+
 describe("loadConfig", () => {
 	// Use the test HOME set by the project's setup.ts. The config module resolves
 	// `~` at import time, so we use the directory that setup.ts has already wired up
@@ -115,12 +182,14 @@ describe("loadConfig", () => {
 			JSON.stringify({
 				collapseKey: "alt+o",
 				renderMode: "inline",
+				maxHeightPercent: 70,
 				guidance: { promptSnippet: "x" },
 			} satisfies AskUserQuestionConfig),
 		);
 		const c = loadConfig();
 		expect(c.collapseKey).toBe("alt+o");
 		expect(c.renderMode).toBe("inline");
+		expect(c.maxHeightPercent).toBe(70);
 		expect(c.guidance?.promptSnippet).toBe("x");
 	});
 });
