@@ -7,6 +7,24 @@ export type CollapseKeySpec = string;
 export const DEFAULT_COLLAPSE_KEY: CollapseKeySpec = "ctrl+]";
 export const COLLAPSE_KEY_OFF: CollapseKeySpec = "off";
 
+/**
+ * Where the questionnaire is rendered.
+ *
+ * - `"overlay"` — `ctx.ui.custom({ overlay: true })`, a floating modal composited
+ *   over the whole screen. Keeps `OverlayHandle`, so collapse can truly hide the
+ *   dialog from pi-tui's overlay stack, but pi routes chat scrolling to the
+ *   focused overlay, so the transcript behind it cannot be scrolled.
+ * - `"inline"` — pi's default `ctx.ui.custom()` path, which swaps the dialog into
+ *   the bottom editor slot (the same slot `ctx.ui.select()` / `ctx.ui.input()`
+ *   use). The transcript stays in the content area and remains scrollable while
+ *   the questionnaire is open. There is no overlay handle in this mode.
+ */
+export type RenderMode = "overlay" | "inline";
+
+export const DEFAULT_RENDER_MODE: RenderMode = "overlay";
+
+const RENDER_MODES: ReadonlySet<string> = new Set<RenderMode>(["overlay", "inline"]);
+
 export interface AskUserQuestionConfig {
 	guidance?: GuidanceFields;
 	/**
@@ -17,6 +35,13 @@ export interface AskUserQuestionConfig {
 	 * Pass `"off"` to disable the collapse shortcut entirely.
 	 */
 	collapseKey?: CollapseKeySpec;
+	/**
+	 * Render the questionnaire as a floating overlay (`"overlay"`, the default) or
+	 * in pi's bottom editor slot (`"inline"`). Choose `"inline"` to keep the chat
+	 * transcript scrollable while the dialog is open. Any other value falls back
+	 * to the default. See {@link RenderMode}.
+	 */
+	renderMode?: RenderMode;
 }
 
 // Named keys accepted by pi-tui's `matchesKey` (keys.js switch on the parsed base key).
@@ -66,6 +91,20 @@ export function resolveCollapseKey(config: Pick<AskUserQuestionConfig, "collapse
 	if (raw === undefined || raw === "") return DEFAULT_COLLAPSE_KEY;
 	if (raw === COLLAPSE_KEY_OFF) return COLLAPSE_KEY_OFF;
 	return isValidCollapseKeySpec(raw) ? raw : DEFAULT_COLLAPSE_KEY;
+}
+
+/**
+ * Resolve the render mode. Unset, empty, non-string, or unrecognized values fall
+ * back to the default — same silent-fallback contract the rest of this config
+ * uses, so a typo or a hand-edited non-string can never leave the questionnaire
+ * unrenderable. Values are trimmed and lowercased before matching.
+ */
+export function resolveRenderMode(config: Pick<AskUserQuestionConfig, "renderMode">): RenderMode {
+	const { renderMode } = config;
+	if (typeof renderMode !== "string") return DEFAULT_RENDER_MODE;
+	const raw = renderMode.trim().toLowerCase();
+	if (raw === "") return DEFAULT_RENDER_MODE;
+	return RENDER_MODES.has(raw) ? (raw as RenderMode) : DEFAULT_RENDER_MODE;
 }
 
 export function loadConfig(): AskUserQuestionConfig {

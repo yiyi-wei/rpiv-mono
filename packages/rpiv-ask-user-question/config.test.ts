@@ -5,8 +5,10 @@ import {
 	type AskUserQuestionConfig,
 	COLLAPSE_KEY_OFF,
 	DEFAULT_COLLAPSE_KEY,
+	DEFAULT_RENDER_MODE,
 	loadConfig,
 	resolveCollapseKey,
+	resolveRenderMode,
 } from "./config.js";
 
 describe("resolveCollapseKey", () => {
@@ -61,6 +63,29 @@ describe("resolveCollapseKey", () => {
 	});
 });
 
+describe("resolveRenderMode", () => {
+	it("defaults to overlay when unset or empty", () => {
+		expect(resolveRenderMode({})).toBe(DEFAULT_RENDER_MODE);
+		expect(resolveRenderMode({ renderMode: undefined })).toBe("overlay");
+		expect(resolveRenderMode({ renderMode: "" as never })).toBe("overlay");
+		expect(resolveRenderMode({ renderMode: "   " as never })).toBe("overlay");
+	});
+
+	it("accepts both modes and normalizes them (trim + lowercase)", () => {
+		expect(resolveRenderMode({ renderMode: "overlay" })).toBe("overlay");
+		expect(resolveRenderMode({ renderMode: "inline" })).toBe("inline");
+		expect(resolveRenderMode({ renderMode: "  INLINE " as never })).toBe("inline");
+	});
+
+	it("falls back to the default for unrecognized values", () => {
+		// Silent fallback, same contract as the rest of this config: a typo must never
+		// leave the questionnaire unrenderable.
+		expect(resolveRenderMode({ renderMode: "inlien" as never })).toBe("overlay");
+		expect(resolveRenderMode({ renderMode: "modal" as never })).toBe("overlay");
+		expect(resolveRenderMode({ renderMode: 1 as never })).toBe("overlay");
+	});
+});
+
 describe("loadConfig", () => {
 	// Use the test HOME set by the project's setup.ts. The config module resolves
 	// `~` at import time, so we use the directory that setup.ts has already wired up
@@ -80,16 +105,22 @@ describe("loadConfig", () => {
 	it("returns an empty config when no file is present", () => {
 		removeConfig();
 		expect(loadConfig().collapseKey).toBeUndefined();
+		expect(loadConfig().renderMode).toBeUndefined();
 	});
 
 	it("reads a valid JSON config", () => {
 		mkdirSync(join(home, ".config", "rpiv-ask-user-question"), { recursive: true });
 		writeFileSync(
 			configPath,
-			JSON.stringify({ collapseKey: "alt+o", guidance: { promptSnippet: "x" } } satisfies AskUserQuestionConfig),
+			JSON.stringify({
+				collapseKey: "alt+o",
+				renderMode: "inline",
+				guidance: { promptSnippet: "x" },
+			} satisfies AskUserQuestionConfig),
 		);
 		const c = loadConfig();
 		expect(c.collapseKey).toBe("alt+o");
+		expect(c.renderMode).toBe("inline");
 		expect(c.guidance?.promptSnippet).toBe("x");
 	});
 });

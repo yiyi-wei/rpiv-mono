@@ -105,7 +105,7 @@ function driveWithListener(handle: FakeHandle, script: (done: (v: unknown) => vo
 		},
 	);
 	const ctx = { hasUI: true, ui: { custom, onTerminalInput, notify } } as never;
-	return { ctx, notify, onTerminalInput, removeListener, listenerRef };
+	return { ctx, notify, onTerminalInput, removeListener, listenerRef, customFn: custom };
 }
 
 const home = process.env.HOME ?? "";
@@ -113,8 +113,12 @@ const configDir = join(home, ".config", "rpiv-ask-user-question");
 const configPath = join(configDir, "config.json");
 
 function writeCollapseKeyConfig(collapseKey: string): void {
+	writeConfig({ collapseKey });
+}
+
+function writeConfig(config: AskUserQuestionConfig): void {
 	mkdirSync(configDir, { recursive: true });
-	writeFileSync(configPath, JSON.stringify({ collapseKey } satisfies AskUserQuestionConfig));
+	writeFileSync(configPath, JSON.stringify(config));
 }
 
 afterEach(() => {
@@ -215,5 +219,65 @@ describe("ask_user_question — raw terminal collapse listener", () => {
 		});
 		await tool.execute?.("tc", params as never, undefined as never, undefined as never, ctx);
 		expect(onTerminalInput).not.toHaveBeenCalled();
+	});
+});
+
+describe("ask_user_question — renderMode", () => {
+	it("defaults to overlay mode: bottom-anchored overlay options plus an onHandle", async () => {
+		const tool = register();
+		const handle = makeHandle();
+		const { ctx, customFn } = driveWithListener(handle, (done) => {
+			done({ answers: [], cancelled: true });
+		});
+		await tool.execute?.("tc", params as never, undefined as never, undefined as never, ctx);
+		const options = customFn.mock.calls[0]?.[1] as Record<string, unknown> | undefined;
+		expect(options).toMatchObject({
+			overlay: true,
+			overlayOptions: { anchor: "bottom-center", width: "100%", maxHeight: "100%" },
+		});
+		expect(typeof options?.onHandle).toBe("function");
+	});
+
+	it("inline mode passes no overlay flag, options, or handle callback", async () => {
+		// The absence of `overlay` is the whole point: pi's default ui.custom() path
+		// swaps the dialog into the bottom editor slot instead of compositing a modal,
+		// leaving the transcript above it scrollable.
+		writeConfig({ renderMode: "inline" });
+		const tool = register();
+		const handle = makeHandle();
+		const { ctx, customFn } = driveWithListener(handle, (done) => {
+			done({ answers: [], cancelled: true });
+		});
+		await tool.execute?.("tc", params as never, undefined as never, undefined as never, ctx);
+		const options = customFn.mock.calls[0]?.[1] as Record<string, unknown> | undefined;
+		expect(options).toBeDefined();
+		expect(options).not.toHaveProperty("overlay");
+		expect(options).not.toHaveProperty("overlayOptions");
+		expect(options).not.toHaveProperty("onHandle");
+	});
+
+	it("inline mode registers no raw terminal listener", async () => {
+		// Nothing is ever hidden inline, so the raw listener could only no-op on the
+		// missing OverlayHandle — registering a global terminal hook for that is waste.
+		writeConfig({ renderMode: "inline" });
+		const tool = register();
+		const handle = makeHandle();
+		const { ctx, onTerminalInput } = driveWithListener(handle, (done) => {
+			done({ answers: [], cancelled: true });
+		});
+		await tool.execute?.("tc", params as never, undefined as never, undefined as never, ctx);
+		expect(onTerminalInput).not.toHaveBeenCalled();
+	});
+
+	it("an unrecognized renderMode falls back to overlay", async () => {
+		writeConfig({ renderMode: "floating" as never });
+		const tool = register();
+		const handle = makeHandle();
+		const { ctx, customFn, onTerminalInput } = driveWithListener(handle, (done) => {
+			done({ answers: [], cancelled: true });
+		});
+		await tool.execute?.("tc", params as never, undefined as never, undefined as never, ctx);
+		expect(customFn.mock.calls[0]?.[1]).toMatchObject({ overlay: true });
+		expect(onTerminalInput).toHaveBeenCalledTimes(1);
 	});
 });

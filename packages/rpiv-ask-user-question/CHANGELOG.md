@@ -7,6 +7,10 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- New `renderMode` config setting selects the UI surface the questionnaire mounts on. The default `"overlay"` is unchanged behaviour — a bottom-anchored floating modal, which Pi keeps focused, so chat scrolling stays frozen until the dialog is collapsed. `"inline"` takes Pi's default `ctx.ui.custom()` path instead, swapping the dialog into the bottom editor slot (the slot `ctx.ui.select()` and `ctx.ui.input()` already use), so the transcript stays in the content area and remains scrollable while you answer. Inline mode has no `OverlayHandle`, so collapse shrinks the dialog to its hint row rather than hiding it, and the raw terminal collapse listener — which only exists to reach a hidden overlay — is not registered.
+
 ## [2.6.0] - 2026-08-15
 
 ### Added

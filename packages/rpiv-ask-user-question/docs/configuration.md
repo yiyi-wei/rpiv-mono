@@ -18,6 +18,7 @@ A complete example:
 ```json
 {
   "collapseKey": "alt+o",
+  "renderMode": "inline",
   "guidance": {
     "promptSnippet": "Ask me before guessing on anything ambiguous",
     "promptGuidelines": [
@@ -58,6 +59,7 @@ type are likewise dropped back to their default without a warning.
 | Setting | What it does | Default |
 | --- | --- | --- |
 | `collapseKey` | Key that collapses and expands the dialog overlay. | `"ctrl+]"` |
+| `renderMode` | Whether the dialog is a floating overlay or lives in Pi's bottom editor slot. | `"overlay"` |
 | `guidance.promptSnippet` | One-line snippet describing the tool in the system prompt. | built-in snippet |
 | `guidance.promptGuidelines` | List of usage guidelines given to the model. | 4 built-in guidelines |
 
@@ -86,6 +88,24 @@ keypress at the terminal level.
 One known rough edge: the footer hint line inside the dialog always reads `Ctrl+] to
 collapse` and does not interpolate a custom `collapseKey`. The one-shot notification you
 get when the dialog first collapses *does* name your configured key.
+
+### `renderMode`
+
+Which Pi UI surface the questionnaire is rendered on. Two values, and anything else
+falls back to the default.
+
+| Value | Surface | Trade-off |
+| --- | --- | --- |
+| `"overlay"` (default) | `ctx.ui.custom({ overlay: true })` — a bottom-anchored floating modal composited over the screen. | Keeps the `OverlayHandle`, so collapse truly hides the dialog from Pi's overlay stack and overlay-aware extensions see no modal. But Pi routes input to the focused overlay, so **the transcript behind it cannot be scrolled** until you collapse. |
+| `"inline"` | Pi's default `ctx.ui.custom()` path — the dialog is swapped into the bottom editor slot, the same slot `ctx.ui.select()` and `ctx.ui.input()` use. | **The transcript stays in the content area and remains scrollable** while the questionnaire is open, so you can re-read the reasoning that should inform your answer. There is no overlay handle, so collapse shrinks the dialog to its single hint row instead of hiding it, and no raw terminal listener is registered. |
+
+Both modes render exactly the same dialog — same tabs, previews, notes, custom-answer
+input, and keys. `renderMode` only changes which surface it is mounted on.
+
+RPC and non-interactive hosts are unaffected: they never reach `ctx.ui.custom()` at all
+(see [hosts.md](./hosts.md)).
+
+Read once per tool call, so an edit applies to the next question without a restart.
 
 ### `guidance.promptSnippet` and `guidance.promptGuidelines`
 

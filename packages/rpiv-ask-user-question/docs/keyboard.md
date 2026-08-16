@@ -80,6 +80,12 @@ different overlay on top of it (for example `/btw`) keeps its keystrokes.
 While collapsed, every keystroke other than cancel is ignored, so you cannot mutate
 answers you cannot see.
 
+In `renderMode: "inline"` the dialog is not an overlay, so there is nothing to hide:
+the collapse key shrinks it to the same single hint row, but the transcript was
+already scrollable without collapsing. Collapse is a screen-space affordance there,
+not a way to reach the transcript. See [configuration.md](./configuration.md) →
+`renderMode`.
+
 The default `ctrl+]` is free in Terminal.app, iTerm2, Warp, tmux, zellij and screen. On
 keyboard layouts where `]` sits on the shifted layer — Latin American `es-AR` / `es-MX`,
 among others — set a different `collapseKey`, or `"off"` to disable the shortcut.

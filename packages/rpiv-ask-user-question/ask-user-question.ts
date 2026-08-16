@@ -1,6 +1,12 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { isKeyRelease, isKeyRepeat, matchesKey } from "@earendil-works/pi-tui";
-import { loadConfig, resolveCollapseKey, validateGuidanceFields } from "./config.js";
+import {
+	loadConfig,
+	type RenderMode,
+	resolveCollapseKey,
+	resolveRenderMode,
+	validateGuidanceFields,
+} from "./config.js";
 import {
 	ASK_USER_BLOCKED_EVENT,
 	ASK_USER_PROMPT_EVENT,
@@ -211,12 +217,22 @@ Preview content is rendered as markdown in a monospace box. Multi-line text with
 			// with non-US layouts (e.g. Latin American, where `]` is shifted) can override
 			// via the `collapseKey` config field. `resolveCollapseKey` also accepts the
 			// sentinel value `"off"` to disable the shortcut entirely.
-			const collapseKey = resolveCollapseKey(loadConfig());
+			const config = loadConfig();
+			const collapseKey = resolveCollapseKey(config);
+			// `overlay` (default) composites a floating modal over the screen, which is
+			// what gives collapse its OverlayHandle — but pi routes chat scrolling to the
+			// focused overlay, so the transcript behind it is frozen until the dialog is
+			// collapsed. `inline` takes pi's default `ctx.ui.custom()` path instead,
+			// swapping the dialog into the bottom editor slot (the slot `ui.select()` and
+			// `ui.input()` use) so the transcript stays in the content area and scrollable.
+			const renderMode: RenderMode = resolveRenderMode(config);
+			const isOverlayMode = renderMode === "overlay";
 
 			// Capture the overlay handle so the session can call `setHidden()` when the
 			// user toggles collapse, and register a raw terminal input listener for the
 			// same key so the toggle still works while the overlay is hidden (pi-tui does
-			// not route input to a hidden overlay's `component.handleInput`).
+			// not route input to a hidden overlay's `component.handleInput`). Both are
+			// overlay-mode concerns; in inline mode the refs stay unset by design.
 			const sessionRef: {
 				current: import("./state/questionnaire-session.js").QuestionnaireSession | null;
 			} = { current: null };
@@ -226,7 +242,13 @@ Preview content is rendered as markdown in a monospace box. Multi-line text with
 			let hasAnnouncedHide = false;
 			let removeOverlayInputListener: (() => void) | undefined;
 
-			if (collapseKey !== "off" && typeof ctx.ui.onTerminalInput === "function") {
+			// Only overlay mode needs the raw listener: pi-tui does not deliver input to a
+			// hidden overlay's `component.handleInput`, so the collapse key has to be caught
+			// at the terminal level to be able to reopen the dialog. In inline mode nothing
+			// is ever hidden — the component owns the editor slot and keeps focus, so the key
+			// reaches `handleInput` through pi-tui's normal path and there is no
+			// `OverlayHandle` for this listener to act on (it would no-op on every keystroke).
+			if (isOverlayMode && collapseKey !== "off" && typeof ctx.ui.onTerminalInput === "function") {
 				removeOverlayInputListener = ctx.ui.onTerminalInput((data) => {
 					const handle = overlayHandleRef.current;
 					if (!handle) return undefined;
@@ -284,17 +306,27 @@ Preview content is rendered as markdown in a monospace box. Multi-line text with
 						return session.component;
 					},
 					{
-						overlay: true,
-						overlayOptions: {
-							anchor: "bottom-center",
-							width: "100%",
-							maxHeight: "100%",
-							margin: { left: 0, right: 0, bottom: 0 },
-						},
-						onHandle: (handle) => {
-							overlayHandleRef.current = handle;
-							sessionRef.current?.setOverlayHandle(handle);
-						},
+						// Overlay mode: a bottom-anchored floating modal. Inline mode passes no
+						// overlay flag at all, which is pi's default "swap the editor for this
+						// component" path — the transcript above it stays scrollable. There is
+						// no handle in that mode, so `onHandle` is omitted too and the session's
+						// `set_overlay_hidden` effect degrades to a no-op (collapse still shrinks
+						// the dialog to its single hint row via `state.collapsed`).
+						...(isOverlayMode
+							? {
+									overlay: true as const,
+									overlayOptions: {
+										anchor: "bottom-center" as const,
+										width: "100%" as const,
+										maxHeight: "100%" as const,
+										margin: { left: 0, right: 0, bottom: 0 },
+									},
+									onHandle: (handle: import("@earendil-works/pi-tui").OverlayHandle) => {
+										overlayHandleRef.current = handle;
+										sessionRef.current?.setOverlayHandle(handle);
+									},
+								}
+							: {}),
 					},
 				);
 
