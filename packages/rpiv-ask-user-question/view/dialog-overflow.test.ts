@@ -480,3 +480,36 @@ describe("Dialog overflow — notes open on a multi-select tab (NFR-2)", () => {
 		expect(lines.join("\n")).not.toContain(HINT_MULTI);
 	});
 });
+
+describe("Dialog overflow — footer is never duplicated into the scrolled middle", () => {
+	// Regression: the overflow branch sliced `availableMiddle` rows out of the middle
+	// region without checking that the middle actually HAS that many rows. A short tab
+	// in a dialog whose other tab is tall carries a large residual spacer, so
+	// `natural + spacer` can exceed the row budget while `natural` itself stays
+	// shorter than topFixed + availableMiddle + bottomFixed. The slice then reached
+	// into the trailing fixed rows, and the footer hint was emitted twice — once from
+	// the middle slice, once from the appended tail.
+	const shortTabTallSibling = {
+		getBodyHeight: () => 20, // global max across tabs — drives the residual spacer
+		getCurrentBodyHeight: () => 1, // this tab is short
+		getTerminalRows: () => 14, // reduced budget (renderMode "inline" default)
+	};
+
+	it("emits the controls hint exactly once", () => {
+		const dlg = makeDialog(makeConfig(shortTabTallSibling));
+		const lines = dlg.render(80);
+		const hintRows = lines.filter((l) => l.includes(HINT_PART_ENTER));
+		expect(hintRows).toHaveLength(1);
+	});
+
+	it("emits each fixed chrome row exactly once", () => {
+		const dlg = makeDialog(makeConfig(shortTabTallSibling));
+		const lines = dlg.render(80).map(stripAnsi);
+		expect(lines.filter((l) => l.includes("<TABBAR>"))).toHaveLength(1);
+	});
+
+	it("never exceeds the row budget", () => {
+		const dlg = makeDialog(makeConfig(shortTabTallSibling));
+		expect(dlg.render(80).length).toBeLessThanOrEqual(14);
+	});
+});

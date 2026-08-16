@@ -152,7 +152,12 @@ export class DialogView implements StatefulView<DialogProps> {
 		}
 
 		// OVERFLOW — apply 3-region partition with scroll-to-focus.
-		const availableMiddle = Math.max(0, termRows - topFixed - bottomFixed);
+		// The window can never be wider than the middle region itself. A short tab whose
+		// sibling is tall carries a large residual spacer, so `natural + spacer` can
+		// exceed the budget while `middleRows` stays below what the budget would allow;
+		// without this clamp the slice below reached past the middle into the trailing
+		// fixed rows and emitted the footer twice.
+		const availableMiddle = Math.max(0, Math.min(middleRows, termRows - topFixed - bottomFixed));
 		if (availableMiddle === 0) {
 			// Terminal too small for any middle content — show just chrome.
 			const chromeOnly = [...natural.slice(0, topFixed), ...natural.slice(natural.length - bottomFixed)];

@@ -73,18 +73,20 @@ readable and chat scrolling resumes. Press the same key to bring the questionnai
 with your answers intact. The first time you collapse, Pi notifies you with the key to
 press — that message names your configured key.
 
-Because Pi routes no input to a hidden overlay, the collapse key is additionally captured
-at the raw terminal level. It only acts when the questionnaire is hidden or focused, so a
-different overlay on top of it (for example `/btw`) keeps its keystrokes.
+The collapse key is captured at the raw terminal level in both render modes, because Pi
+routes no input to a hidden overlay. In `renderMode: "overlay"` it only acts when the
+questionnaire is hidden or focused, so a different overlay on top of it (for example
+`/btw`) keeps its keystrokes.
 
 While collapsed, every keystroke other than cancel is ignored, so you cannot mutate
 answers you cannot see.
 
-In `renderMode: "inline"` the dialog is not an overlay, so there is nothing to hide:
-the collapse key shrinks it to the same single hint row, but the transcript was
-already scrollable without collapsing. Collapse is a screen-space affordance there,
-not a way to reach the transcript. See [configuration.md](./configuration.md) →
-`renderMode`.
+In `renderMode: "inline"` the dialog is not an overlay, so there is nothing to hide from
+Pi's overlay stack: the same key shrinks it to the same single hint row, and no
+notification is shown because that row already names the key. The transcript was already
+scrollable without collapsing, so collapse is a screen-space affordance there rather than
+a way to reach the transcript — for that, lower `maxHeightPercent`. See
+[configuration.md](./configuration.md) → `renderMode`.
 
 The default `ctrl+]` is free in Terminal.app, iTerm2, Warp, tmux, zellij and screen. On
 keyboard layouts where `]` sits on the shifted layer — Latin American `es-AR` / `es-MX`,

@@ -99,7 +99,7 @@ falls back to the default.
 | Value | Surface | Trade-off |
 | --- | --- | --- |
 | `"overlay"` (default) | `ctx.ui.custom({ overlay: true })` — a bottom-anchored floating modal composited over the screen. | Keeps the `OverlayHandle`, so collapse truly hides the dialog from Pi's overlay stack and overlay-aware extensions see no modal. But Pi routes input to the focused overlay, so **the transcript behind it cannot be scrolled** until you collapse. |
-| `"inline"` | Pi's default `ctx.ui.custom()` path — the dialog is swapped into the bottom editor slot, the same slot `ctx.ui.select()` and `ctx.ui.input()` use. | **The transcript stays in the content area and remains scrollable** while the questionnaire is open, so you can re-read the reasoning that should inform your answer. There is no overlay handle, so collapse shrinks the dialog to its single hint row instead of hiding it, and no raw terminal listener is registered. |
+| `"inline"` | Pi's default `ctx.ui.custom()` path — the dialog is swapped into the bottom editor slot, the same slot `ctx.ui.select()` and `ctx.ui.input()` use. | **The transcript stays in the content area and remains scrollable** while the questionnaire is open, so you can re-read the reasoning that should inform your answer. There is no overlay handle, so `collapseKey` shrinks the dialog to its single hint row instead of hiding it from Pi's overlay stack. |
 
 Both modes render exactly the same dialog — same tabs, previews, notes, custom-answer
 input, and keys. `renderMode` only changes which surface it is mounted on.

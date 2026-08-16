@@ -63,6 +63,12 @@ function makeHandle(over: { isFocused?: () => boolean } = {}): FakeHandle {
 
 type RawListener = (data: string) => { consume?: boolean } | undefined;
 
+interface RenderableComponent {
+	render: (width: number) => string[];
+	invalidate: () => void;
+	handleInput: (data: string) => void;
+}
+
 function register() {
 	const { pi, captured } = createMockPi();
 	registerAskUserQuestionTool(pi);
@@ -78,6 +84,7 @@ function driveWithListener(handle: FakeHandle, script: (done: (v: unknown) => vo
 	const notify = vi.fn();
 	const removeListener = vi.fn();
 	const listenerRef: { current: RawListener | undefined } = { current: undefined };
+	const componentRef: { current: RenderableComponent | undefined } = { current: undefined };
 	const onTerminalInput = vi.fn((h: RawListener) => {
 		listenerRef.current = h;
 		return removeListener;
@@ -93,19 +100,19 @@ function driveWithListener(handle: FakeHandle, script: (done: (v: unknown) => vo
 			options?: { onHandle?: (handle: FakeHandle) => void },
 		) => {
 			return new Promise((resolve) => {
-				factory(
+				componentRef.current = factory(
 					{ requestRender: vi.fn(), terminal: { columns: 120, rows: 24 } },
 					identityTheme,
 					undefined,
 					resolve,
-				);
+				) as RenderableComponent;
 				options?.onHandle?.(handle);
 				script(resolve);
 			});
 		},
 	);
 	const ctx = { hasUI: true, ui: { custom, onTerminalInput, notify } } as never;
-	return { ctx, notify, onTerminalInput, removeListener, listenerRef, customFn: custom };
+	return { ctx, notify, onTerminalInput, removeListener, listenerRef, customFn: custom, componentRef };
 }
 
 const home = process.env.HOME ?? "";
@@ -256,17 +263,46 @@ describe("ask_user_question — renderMode", () => {
 		expect(options).not.toHaveProperty("onHandle");
 	});
 
-	it("inline mode registers no raw terminal listener", async () => {
-		// Nothing is ever hidden inline, so the raw listener could only no-op on the
-		// missing OverlayHandle — registering a global terminal hook for that is waste.
+	it("inline mode still registers the raw listener and collapses without an OverlayHandle", async () => {
+		// The raw listener is the authoritative collapse path in both modes — it consumes
+		// the keystroke before pi-tui routes it. Inline mode has no handle, so the toggle
+		// is observable only through the component's own height.
 		writeConfig({ renderMode: "inline" });
 		const tool = register();
 		const handle = makeHandle();
-		const { ctx, onTerminalInput } = driveWithListener(handle, (done) => {
+		const { ctx, onTerminalInput, notify, listenerRef, componentRef } = driveWithListener(handle, (done) => {
+			const expanded = componentRef.current?.render(120).length ?? 0;
+			expect(expanded).toBeGreaterThan(1);
+
+			expect(listenerRef.current?.(CTRL_RBRACKET)).toEqual({ consume: true });
+			const collapsed = componentRef.current?.render(120).length ?? 0;
+			expect(collapsed).toBeLessThan(expanded);
+			// No handle was ever wired inline, so nothing is hidden from pi-tui's stack —
+			// and the collapsed hint row names the key, so no notification is needed.
+			expect(handle.isHidden()).toBe(false);
+			expect(notify).not.toHaveBeenCalled();
+
+			// Second press expands again.
+			expect(listenerRef.current?.(CTRL_RBRACKET)).toEqual({ consume: true });
+			expect(componentRef.current?.render(120).length).toBe(expanded);
 			done({ answers: [], cancelled: true });
 		});
 		await tool.execute?.("tc", params as never, undefined as never, undefined as never, ctx);
-		expect(onTerminalInput).not.toHaveBeenCalled();
+		expect(onTerminalInput).toHaveBeenCalledTimes(1);
+	});
+
+	it("inline mode ignores non-matching keys", async () => {
+		writeConfig({ renderMode: "inline" });
+		const tool = register();
+		const handle = makeHandle();
+		const { ctx, listenerRef, componentRef } = driveWithListener(handle, (done) => {
+			const expanded = componentRef.current?.render(120).length ?? 0;
+			expect(listenerRef.current?.("x")).toBeUndefined();
+			expect(listenerRef.current?.(ALT_O)).toBeUndefined();
+			expect(componentRef.current?.render(120).length).toBe(expanded);
+			done({ answers: [], cancelled: true });
+		});
+		await tool.execute?.("tc", params as never, undefined as never, undefined as never, ctx);
 	});
 
 	it("an unrecognized renderMode falls back to overlay", async () => {

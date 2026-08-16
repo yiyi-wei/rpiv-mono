@@ -234,11 +234,9 @@ Preview content is rendered as markdown in a monospace box. Multi-line text with
 			// heading, tab bar, and footer hints stay on screen and no content is dropped.
 			const maxHeightPercent = resolveMaxHeightPercent(config, renderMode);
 
-			// Capture the overlay handle so the session can call `setHidden()` when the
-			// user toggles collapse, and register a raw terminal input listener for the
-			// same key so the toggle still works while the overlay is hidden (pi-tui does
-			// not route input to a hidden overlay's `component.handleInput`). Both are
-			// overlay-mode concerns; in inline mode the refs stay unset by design.
+			// Capture the overlay handle so the session can call `setHidden()` when the user
+			// toggles collapse. Overlay-mode only — in inline mode the ref stays unset by
+			// design and the raw collapse listener below skips its handle-based guards.
 			const sessionRef: {
 				current: import("./state/questionnaire-session.js").QuestionnaireSession | null;
 			} = { current: null };
@@ -248,28 +246,34 @@ Preview content is rendered as markdown in a monospace box. Multi-line text with
 			let hasAnnouncedHide = false;
 			let removeOverlayInputListener: (() => void) | undefined;
 
-			// Only overlay mode needs the raw listener: pi-tui does not deliver input to a
-			// hidden overlay's `component.handleInput`, so the collapse key has to be caught
-			// at the terminal level to be able to reopen the dialog. In inline mode nothing
-			// is ever hidden — the component owns the editor slot and keeps focus, so the key
-			// reaches `handleInput` through pi-tui's normal path and there is no
-			// `OverlayHandle` for this listener to act on (it would no-op on every keystroke).
-			if (isOverlayMode && collapseKey !== "off" && typeof ctx.ui.onTerminalInput === "function") {
+			// The raw listener is the authoritative collapse path in BOTH modes: it consumes
+			// the keystroke before pi-tui routes it, so `routeKey`'s own collapse branch only
+			// serves hosts that expose no `onTerminalInput`. Overlay mode additionally needs it
+			// because pi-tui does not deliver input to a hidden overlay's `handleInput`.
+			if (collapseKey !== "off" && typeof ctx.ui.onTerminalInput === "function") {
 				removeOverlayInputListener = ctx.ui.onTerminalInput((data) => {
 					const handle = overlayHandleRef.current;
-					if (!handle) return undefined;
-					// Only act while the questionnaire is hidden (its handleInput is
-					// unreachable) or actually focused. When some other overlay is on
-					// top (e.g. `/btw`), leave the keystroke to that overlay instead of
-					// toggling the questionnaire from underneath it.
-					if (!handle.isHidden() && !handle.isFocused()) return undefined;
+					// Overlay mode: act only while the questionnaire is hidden (its handleInput
+					// is unreachable) or actually focused. When some other overlay is on top
+					// (e.g. `/btw`), leave the keystroke to that overlay instead of toggling
+					// the questionnaire from underneath it. Inline mode has no handle to ask —
+					// the questionnaire owns the editor slot for its whole lifetime — so a live
+					// session is the only precondition.
+					if (isOverlayMode) {
+						if (!handle) return undefined;
+						if (!handle.isHidden() && !handle.isFocused()) return undefined;
+					} else if (!sessionRef.current) {
+						return undefined;
+					}
 					if (!matchesKey(data, collapseKey as Parameters<typeof matchesKey>[1])) return undefined;
 					// Kitty-protocol terminals report press, repeat, and release separately.
 					// Toggle only on the initial press so a tap does not immediately reopen
 					// the overlay and a held key does not toggle it repeatedly.
 					if (isKeyRelease(data) || isKeyRepeat(data)) return { consume: true };
 					sessionRef.current?.toggleCollapsedExternal();
-					if (handle.isHidden() && !hasAnnouncedHide) {
+					// Only an overlay can vanish entirely; the inline dialog collapses to a
+					// visible hint row that already names the key, so it needs no notification.
+					if (handle?.isHidden() && !hasAnnouncedHide) {
 						hasAnnouncedHide = true;
 						ctx.ui.notify?.(`ask_user_question hidden — press ${collapseKey} to reopen`, "info");
 					}
